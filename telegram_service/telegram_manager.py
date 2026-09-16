@@ -1,14 +1,10 @@
 import asyncio
 import threading
 from concurrent.futures import ThreadPoolExecutor
-
 from PyQt5.QtCore import QObject, pyqtSignal
-
 from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
-
-from telegramManage.command_parser import CommandParser
-
+from telegram.ext import Application
+from telegram_service.command_manager import CommandManager
 
 class TelegramManager(QObject):
     status_changed = pyqtSignal(str)
@@ -22,21 +18,25 @@ class TelegramManager(QObject):
         self._thread = None
         self._loop = None
         self._stopping = False
-        self._chat_id = None  # Store the chat_id for sending messages
+        self._chat_id = 901253259  # Store the chat_id for sending messages
 
         # Future-proof: replace/resize this executor as workload grows.
         self._executor = ThreadPoolExecutor(
             max_workers=5,
-            thread_name_prefix="res-worker"
+            thread_name_prefix="telegram-worker"
         )
-
-    def connect(self, token: str, chat_id: str):
+        self._command_manager = CommandManager( 
+            executor=self._executor, 
+            log_callback=self._emit_log
+        )
+        self._command_manager.initialize()
+        
+    def connect(self, token: str):
         if self._thread and self._thread.is_alive():
             self.log_message.emit("Telegram listener is already running.")
             return
 
         self._token = token
-        self._chat_id = chat_id
         self._stopping = False
         self._thread = threading.Thread(
             target=self._run_telegram_thread,
@@ -62,9 +62,11 @@ class TelegramManager(QObject):
             .build()
         )
 
-        self._application.add_handler(
-            CommandHandler("res", self._handle_res)
+        # Register commands.
+        self._command_manager.register_to(
+                self._application
         )
+
 
         # Initialize + start + polling manually so lifecycle is explicit.
         await self._application.initialize()
@@ -72,7 +74,7 @@ class TelegramManager(QObject):
 
         # Validate the token and obtain bot information.
         bot = await self._application.bot.get_me()
-
+        
         self.status_changed.emit("Connected")
         self.log_message.emit(
             f"Telegram connected: @{bot.username or bot.id}"
@@ -87,10 +89,7 @@ class TelegramManager(QObject):
         await self._application.updater.start_polling(
             allowed_updates=Update.ALL_TYPES
         )
-        await self._application.bot.send_message(
-                    chat_id=self._chat_id,
-                    text="bot started"
-                )
+
         # Keep this asyncio loop alive until disconnect is requested.
         while not self._stopping:
             await asyncio.sleep(0.25)
@@ -114,28 +113,6 @@ class TelegramManager(QObject):
             self.status_changed.emit("Disconnected")
             self.log_message.emit("Telegram disconnected")
 
-    async def _handle_res(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        text = update.effective_message.text if update.effective_message else ""
-        parsed = CommandParser.parse(text)
-
-        if not parsed or parsed.command != "/res":
-            return
-
-        if not parsed.argument:
-            self.log_message.emit("Invalid /res command: missing name")
-            return
-
-        name = parsed.argument
-        self.log_message.emit(f"Received command: /res {name}")
-
-        # Business logic runs outside the Telegram event-loop thread.
-        self._executor.submit(self._process_res, name)
-
-    @staticmethod
-    def _process_res(name: str):
-        from services.res_service import ResService
-        ResService.process_res(name)
-
     def disconnect(self):
         self._stopping = True
 
@@ -150,3 +127,41 @@ class TelegramManager(QObject):
             self._thread.join(timeout / 1000)
 
         self._executor.shutdown(wait=False, cancel_futures=True)
+    
+    def _emit_log(self, message: str):
+        self.log_message.emit(message)
+
+    def send_message(self, message: str):
+        if not message:
+            return False
+
+        if not self._application:
+            self._emit_log(
+                "Cannot send message: Telegram is not connected."
+            )
+            return False
+
+        if not self._loop or not self._loop.is_running():
+            self._emit_log(
+                "Cannot send message: Telegram event loop is not running."
+            )
+            return False
+
+        future = asyncio.run_coroutine_threadsafe(
+            self._send_message_async(message),
+            self._loop
+        )
+
+        try:
+            future.result(timeout=10)
+            return True
+
+        except Exception as exc:
+            self._emit_log(
+                f"Failed to send Telegram message: {exc}"
+            )
+            return False
+        
+    async def _send_message_async(self,message: str):
+        await self._application.bot.send_message(chat_id=str(self._chat_id),text=message)
+        self.log_message.emit(f"Message Send: {message}")

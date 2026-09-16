@@ -1,0 +1,22 @@
+MAXROWS = 5
+MODULE = "NWindow.DLL"
+BASE_OFFSET = 0x01386B80
+
+HP_OFFSETS = [
+    0x20,
+    0x630,
+    0x1F8,
+    0,
+    0xC,
+    0x90,
+    0x220
+]
+MAXHP_OFFSETS = [
+    0x20,
+    0x630,
+    0x1F8,
+    0,
+    0xC,
+    0x90,
+    0x228
+]
