@@ -7,7 +7,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Telegram PyQt5 Listener")
     window = MainWindow()
-    window.show()
+    window.main_window.show()
     sys.exit(app.exec_())
 
 

@@ -1,12 +1,9 @@
 from datetime import datetime
 import sys
 import threading
+from PyQt5 import uic
 from PyQt5.QtCore import pyqtSlot
-from PyQt5.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QLineEdit, QPushButton, QTextEdit, QMessageBox,QApplication,QStatusBar
-)
-
+from PyQt5.QtWidgets import (QMainWindow, QHBoxLayout,QLabel, QPushButton,QApplication,QDialog)
 from telegram_service.telegram_manager import TelegramManager
 from models.bot_model import botModel
 from .row_widget import GameRowWidget
@@ -16,6 +13,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.telegram_manager = TelegramManager()
         self.botModel = botModel(MODULE,BASE_OFFSET,HP_OFFSETS)
+        self.key_dialog = uic.loadUi(r"E:\Games\Lineage 2\Tool\telegram_pyqt5_tool\ui\FrmKey.ui")
+        self.main_window = uic.loadUi(r"E:\Games\Lineage 2\Tool\telegram_pyqt5_tool\ui\FrmMain.ui")
         self._build_ui()
         self.rows = {}
         self.setup_rows()
@@ -24,169 +23,151 @@ class MainWindow(QMainWindow):
         self._log("Application started")
         self.row_threads = {}
         self.stop_events ={}
+        self.token = None
+        self.chat_id = None
 
     def _build_ui(self):
-        self.setWindowTitle("Telegram Listener Tool")
-        self.resize(720, 500)
+        self.main_window.setWindowTitle("Telegram Listener Tool")
+        self.main_window.resize(720, 500)
         
         # -------------Status Bar-------------------
-        self.statusBar = QStatusBar()
-        self.statusBar.setObjectName("statusbar")
-        self.setStatusBar(self.statusBar)
+
         self.status_label = QLabel("Trạng thái: ")
-        self.statusBar.addWidget(self.status_label)
+        self.main_window.statusbar.addWidget(self.status_label)
         
-        self.toggle_btn = QPushButton("Connect")
-        self.toggle_btn.setCheckable(True)
-        self.statusBar.addPermanentWidget(self.toggle_btn)
+        self.btn_telegram_connect = QPushButton("Connect")
+        self.btn_telegram_connect.setCheckable(True)
+        self.main_window.statusbar.addPermanentWidget(self.btn_telegram_connect)
         # ------------------------------------------
-        self.central = QWidget()
-        self.setCentralWidget(self.central)
-        self.layout = QVBoxLayout(self.central)
-
         token_row = QHBoxLayout()
-        token_row.addWidget(QLabel("Bot Token:"))
-
-        self.token_input = QLineEdit()
-        self.token_input.setPlaceholderText("Enter Telegram Bot Token")
-        self.token_input.setEchoMode(QLineEdit.Password)
-        self.token_input.setText("5053605160:AAFZLyZpquvuXtvR-iHQ4zAOcTSPxGENFvw")
-        token_row.addWidget(self.token_input)
-        
-        chatid_row = QHBoxLayout()
-        chatid_row.addWidget(QLabel("Chat ID:"))
-
-        self.chatid_input = QLineEdit()
-        self.chatid_input.setPlaceholderText("Enter Telegram Chat ID")
-        chatid_row.addWidget(self.chatid_input)
-
-        self.layout.addLayout(token_row)
-        self.layout.addLayout(chatid_row)
-
-        self.layout.addWidget(QLabel("Logs:"))
-
-        self.log_output = QTextEdit()
-        self.log_output.setReadOnly(True)
-        self.layout.addWidget(self.log_output)
         
     def setup_rows(self):
-        container_layout = self.layout.layout()
-        for i in range(6):
+        container_layout = self.main_window.layout.layout()
+        for i in range(1,6):
             row_item = GameRowWidget(row_index=i)
             self.rows[i] = row_item
-            
-            # Thêm hàng này vào layout dọc của container
-            container_layout.addWidget(row_item)
-            
-            row_item.btn_read_hp.clicked.connect(lambda checked, r=i: self.on_row_button_clicked(r))
-            
-    def on_row_button_clicked(self, row_index):
+            container_layout.addWidget(row_item)   
+            row_item.btn_read_hp.clicked.connect(lambda checked, r=i: self.on_row_button_clicked(r,checked))
+    
+    def on_row_button_clicked(self, row_index,checked):
         """Khi nút của 1 hàng được click, lấy PID của hàng đó và báo cho ViewModel xử lý"""
-        target_row = self.rows[row_index]
-        pid_value = target_row.txt_pid.text()
-        name = target_row.name.text()
-        # Vô hiệu hóa nút tạm thời để tránh người dùng bấm liên tục khi thread đang chạy
-        target_row.btn_read_hp.setEnabled(False)
-        target_row.btn_read_hp.setText("⏳...")
-        
-        # Gọi ViewModel xử lý
-        self.start_row_monitoring(row_index, pid_value,name)
+        row = self.rows[row_index]
+        pid_value = row.txt_pid.text()
+        name = row.name.text()
+        if checked:
+            if not pid_value:
+                row.btn_read_hp.setChecked(False)
+                return
+
+            row.btn_read_hp.setEnabled(False)
+            row.btn_read_hp.setText("Starting...")
+            self.start_row_monitoring(row_index, pid_value,name)
+        else:
+            row.btn_read_hp.setEnabled(False)
+            row.btn_read_hp.setText("Stopping...")
+            self.stop_row_monitoring(row_index)
         
     def _connect_signals(self):
 
-        self.toggle_btn.clicked.connect(self.on_toggle_connect)
-        
+        self.btn_telegram_connect.clicked.connect(self.on_btn_telegram_click)
+        self.main_window.actionToken.triggered.connect(self.open_dialog)
         self.botModel.hp_value.connect(self._on_value_changed_on_row)
         self.botModel.message.connect(self._on_receive_msg)
+        self.botModel.row_monitor_started.connect(self.on_row_monitor_started)
+        self.botModel.row_monitor_stopped.connect(self.on_row_monitor_stopped)
         self.telegram_manager.status_changed.connect(self._on_status_changed)
         self.telegram_manager.log_message.connect(self._on_log)
 
-    def on_toggle_connect(self, checked):
+    def open_dialog(self):
+        result = self.key_dialog.exec()
+        if result == QDialog.DialogCode.Accepted:
+            token = self.key_dialog.bottoken_input.text().strip()
+            chatid = self.key_dialog.chatid_input.text().strip()
+            self.save_dialog(token,chatid)
+        
+    def save_dialog(self,token,chatid):
+        self.token = token
+        self.chat_id = chatid
+        
+    def on_btn_telegram_click(self, checked):
         if checked:
-            self._on_connect()
+            self._on_telegram_connect()
         else:
-            self._on_disconnect()
+            self._on_telegram_disconnect()
             
-    def _on_connect(self):
-        token = self.token_input.text().strip()
-        if not token:
-            QMessageBox.warning(self, "Missing Token", "Please enter the Telegram Bot Token.")
-            return
-
-        self.token_input.setEnabled(False)
-
+    def _on_telegram_connect(self):
         self._set_status("Connecting")
         self._log("Connecting to Telegram...")
-        self.telegram_manager.connect(token)
-        self.toggle_btn.setEnabled(False)
+        self.telegram_manager.connect(self.token,self.chat_id)
+        self.btn_telegram_connect.setEnabled(False)
 
 
-    def _on_disconnect(self):
-
+    def _on_telegram_disconnect(self):
         self._log("Disconnecting from Telegram...")
         self._set_status("Disconnecting")
         self.telegram_manager.disconnect()
-        self.toggle_btn.setEnabled(False)
+        self.btn_telegram_connect.setEnabled(False)
 
-    @pyqtSlot(str)
-    def _on_receive_msg(self,msg):
-        self.telegram_manager.send_message(msg)
+    @pyqtSlot(int)
+    def on_row_monitor_started(self, row_index):
+
+        row = self.rows[row_index]
+
+        row.btn_read_hp.setChecked(True)
+        row.btn_read_hp.setText("Stop")
+        row.btn_read_hp.setEnabled(True)
+        
+    @pyqtSlot(int)
+    def on_row_monitor_stopped(self, row_index):
+
+        row = self.rows[row_index]
+
+        row.btn_read_hp.setChecked(False)
+        row.btn_read_hp.setText("Start")
+        row.btn_read_hp.setEnabled(True)
+        
+    @pyqtSlot(str,str)
+    def _on_receive_msg(self,msg_type,msg):
+        self._log(f"Message Received: {msg}")
+        if msg_type == 'status':
+            self.telegram_manager.send_message(msg)
         
     @pyqtSlot(int,int)
     def _on_value_changed_on_row(self,row_index,hp_value):
         if row_index in self.rows:
             target_row = self.rows[row_index]
-            
-            # Cập nhật giá trị vào ô txt_hp của đúng hàng đó
             target_row.txt_hp.setText(str(hp_value))
-            
-            # Khôi phục trạng thái nút bấm ban đầu
-            # target_row.btn.setEnabled(True)
-            # target_row.btn_action.setText("Chạy đơn")
-        
         
     @pyqtSlot(str)
     def _on_status_changed(self, status):
         self._set_status(status)
 
         if status == "Connected":
-
-            self.token_input.setEnabled(False)
-            self.toggle_btn.setEnabled(True)
-            self.toggle_btn.setText("Disconnect")
+            self.btn_telegram_connect.setEnabled(True)
+            self.btn_telegram_connect.setText("Disconnect")
 
         elif status in ("Disconnected", "Connection Error"):
-
-            self.token_input.setEnabled(True)
-            self.toggle_btn.setEnabled(True)
-            self.toggle_btn.setText("Connect")
+            self.btn_telegram_connect.setEnabled(True)
+            self.btn_telegram_connect.setText("Connect")
 
         elif status == "Connecting":
-
-            self.token_input.setEnabled(False)
-            self.toggle_btn.setEnabled(False)
-            self.toggle_btn.setText("Connecting")
+            self.btn_telegram_connect.setEnabled(False)
+            self.btn_telegram_connect.setText("Connecting")
         
         elif status == "Disconnecting":
-
-            self.token_input.setEnabled(False)
-            self.toggle_btn.setEnabled(False)
-            self.toggle_btn.setText("Disconnecting")
+            self.btn_telegram_connect.setEnabled(False)
+            self.btn_telegram_connect.setText("Disconnecting")
         
-            
     @pyqtSlot(str)
     def _on_log(self, message):
         self._log(message)
 
     def _set_status(self, status):
-    
-        # self.statusBar.showMessage(status)
         self.status_label.setText(f"Trạng thái: {status}")
         
-
     def _log(self, message):
         timestamp = datetime.now().strftime("%H:%M:%S")
-        self.log_output.append(f"[{timestamp}] {message}")
+        self.main_window.log_output.append(f"[{timestamp}] {message}")
 
     def closeEvent(self, event):
         self.telegram_manager.disconnect()
@@ -210,14 +191,16 @@ class MainWindow(QMainWindow):
         # Khởi tạo luồng ngầm chạy hàm monitor_process từ botModel
         # Truyền (row_index, pid, name, stop_event) vào làm tham số
         t = threading.Thread(
-            target=self.botModel.monitor_process,
+            target=self._run_monitor,
             args=(row_index, pid, name, stop_event),
-            daemon=True # Đảm bảo thread tự tắt khi tắt app chính
+            daemon=True, # Đảm bảo thread tự tắt khi tắt app chính
+            name=f"hp-monitor-{row_index}"
         )
         
         self.row_threads[row_index] = t
         t.start()
-        print(f"[ViewModel] Đã kích hoạt luồng quét HP cho Hàng {row_index}")
+        self._log(f"Đã kích hoạt luồng quét HP cho Hàng {row_index}")
+        self.botModel.row_monitor_started.emit(row_index)
 
     def stop_row_monitoring(self, row_index):
         """Ra lệnh dừng vòng lặp quét HP của một hàng cụ thể"""
@@ -230,7 +213,19 @@ class MainWindow(QMainWindow):
                 self.row_threads[row_index].join(timeout=1)
                 del self.row_threads[row_index]
             del self.stop_events[row_index]
-            print(f"[ViewModel] Đã dừng luồng quét HP của Hàng {row_index}")
+            self._log(f"Đã dừng luồng quét HP của Hàng {row_index}")
+            
+    def _run_monitor(self, row_index, pid, name, stop_event):
+        try:
+            self.botModel.monitor_process(row_index, pid, name, stop_event)
+
+        except Exception as exc:
+            self._log(f"Lỗi monitor Hàng {row_index}: {exc}")
+            self.botModel.row_monitor_error.emit(row_index,str(exc))
+            
+        finally:
+            # Monitor kết thúc vì bất kỳ lý do gì
+            self.botModel.row_monitor_stopped.emit(row_index)
             
 if __name__ == "__main__":
 
@@ -238,7 +233,7 @@ if __name__ == "__main__":
     
     # Instantiate and display your window
     window = MainWindow()
-    window.show()
+    window.main_window.show()
     
     # Start the event loop and safely clean up on exit
     sys.exit(app.exec_())

@@ -18,7 +18,7 @@ class TelegramManager(QObject):
         self._thread = None
         self._loop = None
         self._stopping = False
-        self._chat_id = 901253259  # Store the chat_id for sending messages
+        self._chat_id = None  # Store the chat_id for sending messages
 
         # Future-proof: replace/resize this executor as workload grows.
         self._executor = ThreadPoolExecutor(
@@ -31,11 +31,11 @@ class TelegramManager(QObject):
         )
         self._command_manager.initialize()
         
-    def connect(self, token: str):
+    def connect(self, token: str,chatid: str):
         if self._thread and self._thread.is_alive():
             self.log_message.emit("Telegram listener is already running.")
             return
-
+        self._chat_id = chatid
         self._token = token
         self._stopping = False
         self._thread = threading.Thread(
@@ -163,5 +163,5 @@ class TelegramManager(QObject):
             return False
         
     async def _send_message_async(self,message: str):
-        await self._application.bot.send_message(chat_id=str(self._chat_id),text=message)
+        await self._application.bot.send_message(chat_id=self._chat_id,text=message)
         self.log_message.emit(f"Message Send: {message}")

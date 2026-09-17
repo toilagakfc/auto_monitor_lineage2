@@ -23,7 +23,7 @@ class GameRowWidget(QWidget):
         self.txt_pid = QLineEdit(self)
         # self.txt_pid.setReadOnly(True)
         self.txt_pid.setFixedWidth(140)
-
+        
         # 3. Linetextbox hiển thị số máu (HP)
         self.txt_hp = QLineEdit(self)
         self.txt_hp.setReadOnly(True)

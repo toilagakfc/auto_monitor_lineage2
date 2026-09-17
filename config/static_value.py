@@ -11,6 +11,7 @@ HP_OFFSETS = [
     0x90,
     0x220
 ]
+
 MAXHP_OFFSETS = [
     0x20,
     0x630,
