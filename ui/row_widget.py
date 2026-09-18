@@ -21,7 +21,7 @@ class GameRowWidget(QWidget):
 
         # 2. Linetextbox hiển thị PID (Độ dài hiển thị khoảng 20 ký tự)
         self.txt_pid = QLineEdit(self)
-        # self.txt_pid.setReadOnly(True)
+        self.txt_pid.setReadOnly(True)
         self.txt_pid.setFixedWidth(140)
         
         # 3. Linetextbox hiển thị số máu (HP)
@@ -31,8 +31,8 @@ class GameRowWidget(QWidget):
         self.txt_hp.setPlaceholderText("HP")
 
         # 4. Pushbutton Get PID
-        self.btn_get_pid = QPushButton("Get PID (2s)", self)
-
+        self.btn_get_pid = QPushButton("Get PID", self)
+                
         # 5. Button Start / Stop đọc HP
         self.btn_read_hp = QPushButton("Start Đọc HP", self)
         self.btn_read_hp.setCheckable(True) # Đổi trạng thái Bật/Tắt khi bấm

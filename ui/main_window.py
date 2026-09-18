@@ -2,12 +2,15 @@ from datetime import datetime
 import sys
 import threading
 from PyQt5 import uic
-from PyQt5.QtCore import pyqtSlot
+from PyQt5.QtCore import pyqtSlot,QTimer
 from PyQt5.QtWidgets import (QMainWindow, QHBoxLayout,QLabel, QPushButton,QApplication,QDialog)
 from telegram_service.telegram_manager import TelegramManager
 from models.bot_model import botModel
 from .row_widget import GameRowWidget
 from config.static_value import *
+import win32gui
+import win32process
+import mouse, keyboard
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -25,6 +28,7 @@ class MainWindow(QMainWindow):
         self.stop_events ={}
         self.token = None
         self.chat_id = None
+        self.listen_timer = QTimer()
 
     def _build_ui(self):
         self.main_window.setWindowTitle("Telegram Listener Tool")
@@ -48,6 +52,36 @@ class MainWindow(QMainWindow):
             self.rows[i] = row_item
             container_layout.addWidget(row_item)   
             row_item.btn_read_hp.clicked.connect(lambda checked, r=i: self.on_row_button_clicked(r,checked))
+            row_item.btn_get_pid.clicked.connect(lambda checked,r=i: self.start_listening(r))
+
+    def start_listening(self,row_index):
+        try:
+            self.listen_timer.timeout.disconnect()
+        except TypeError:
+            pass
+        self._log("Start Listen Get Window PID")
+        self.listen_timer.timeout.connect(lambda: self.get_pid(row_index))
+        self.listen_timer.start(50)
+        self._log("Listen Timer Started")
+        
+    def stop_listening(self):
+        self.listen_timer.stop()
+        self._log("Listen Timer Stopped")
+        
+    def get_pid(self,row_index):
+        if keyboard.is_pressed('ESC'):
+            self.stop_listening()
+            return
+        if mouse.is_pressed(button='right'):
+            x, y = win32gui.GetCursorPos()
+            hwnd = win32gui.WindowFromPoint((x,y))
+            hwnd = win32gui.GetAncestor(hwnd,2)
+            if hwnd:
+                thread_id,pid = win32process.GetWindowThreadProcessId(hwnd)
+                window_title = win32gui.GetWindowText(hwnd)
+                self._log(f"Window Name {window_title}, ProcessID: {pid} Row: {row_index}")
+                self.rows[row_index].txt_pid.setText(str(pid))
+                self.stop_listening()
     
     def on_row_button_clicked(self, row_index,checked):
         """Khi nút của 1 hàng được click, lấy PID của hàng đó và báo cho ViewModel xử lý"""
@@ -56,6 +90,7 @@ class MainWindow(QMainWindow):
         name = row.name.text()
         if checked:
             if not pid_value:
+                self._log("Không tìm thấy PID")
                 row.btn_read_hp.setChecked(False)
                 return
 
@@ -123,14 +158,14 @@ class MainWindow(QMainWindow):
         row = self.rows[row_index]
 
         row.btn_read_hp.setChecked(False)
-        row.btn_read_hp.setText("Start")
+        row.btn_read_hp.setText("Start Đọc HP")
         row.btn_read_hp.setEnabled(True)
         
     @pyqtSlot(str,str)
     def _on_receive_msg(self,msg_type,msg):
         self._log(f"Message Received: {msg}")
         if msg_type == 'status':
-            self.telegram_manager.send_message(msg)
+            self._send_message(msg)
         
     @pyqtSlot(int,int)
     def _on_value_changed_on_row(self,row_index,hp_value):
@@ -174,6 +209,10 @@ class MainWindow(QMainWindow):
         self.telegram_manager.wait_for_shutdown(timeout=2000)
         event.accept()
 
+    def send_message(self,msg):
+        if self.chat_id is None:
+            self._log("Không tìm thấy ChatID để gửi")
+        self.telegram_manager.send_message(msg)
         # ==========================================
     # CÁC HÀM XỬ LÝ CHO TỪNG HÀNG (ROW LOGIC)
     # ==========================================
