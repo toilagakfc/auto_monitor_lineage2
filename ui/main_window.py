@@ -10,44 +10,49 @@ from .row_widget import GameRowWidget
 from config.static_value import *
 import win32gui
 import win32process
-import mouse, keyboard
+import mouse
+import keyboard
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.telegram_manager = TelegramManager()
+        self.telegram_manager = TelegramManager(
+            row_callback=self.get_active_rows
+        )
         self.botModel = botModel(MODULE,BASE_OFFSET,HP_OFFSETS)
-        self.key_dialog = uic.loadUi(r"E:\Games\Lineage 2\Tool\telegram_pyqt5_tool\ui\FrmKey.ui")
-        self.main_window = uic.loadUi(r"E:\Games\Lineage 2\Tool\telegram_pyqt5_tool\ui\FrmMain.ui")
-        self._build_ui()
+        self.key_dialog = uic.loadUi("ui/FrmKey.ui")
+        self.main_window = uic.loadUi("ui/FrmMain.ui")
+        self.row_threads = {}
+        self.stop_events ={}
         self.rows = {}
+        self.token = None
+        self.chat_id = None
+        self.MAXROWS = MAXROWS+1
+        self.listen_timer = QTimer()
+        self._build_ui()
         self.setup_rows()
         self._connect_signals()
         self._set_status("Disconnected")
         self._log("Application started")
-        self.row_threads = {}
-        self.stop_events ={}
-        self.token = None
-        self.chat_id = None
-        self.listen_timer = QTimer()
+
+    def get_active_rows(self):
+        rows = [row for row in self.rows.values() if row.btn_read_hp.isChecked() == True ]
+        return rows
 
     def _build_ui(self):
-        self.main_window.setWindowTitle("Telegram Listener Tool")
+        self.main_window.setWindowTitle("Auto L2 Listener Tool")
         self.main_window.resize(720, 500)
         
         # -------------Status Bar-------------------
-
-        self.status_label = QLabel("Trạng thái: ")
+        self.status_label = QLabel("Trạng thái Bot: ")
         self.main_window.statusbar.addWidget(self.status_label)
         
         self.btn_telegram_connect = QPushButton("Connect")
         self.btn_telegram_connect.setCheckable(True)
         self.main_window.statusbar.addPermanentWidget(self.btn_telegram_connect)
-        # ------------------------------------------
-        token_row = QHBoxLayout()
         
     def setup_rows(self):
         container_layout = self.main_window.layout.layout()
-        for i in range(1,6):
+        for i in range(1,self.MAXROWS):
             row_item = GameRowWidget(row_index=i)
             self.rows[i] = row_item
             container_layout.addWidget(row_item)   
@@ -157,6 +162,7 @@ class MainWindow(QMainWindow):
 
         row = self.rows[row_index]
 
+
         row.btn_read_hp.setChecked(False)
         row.btn_read_hp.setText("Start Đọc HP")
         row.btn_read_hp.setEnabled(True)
@@ -165,7 +171,7 @@ class MainWindow(QMainWindow):
     def _on_receive_msg(self,msg_type,msg):
         self._log(f"Message Received: {msg}")
         if msg_type == 'status':
-            self._send_message(msg)
+            self.send_message(msg)
         
     @pyqtSlot(int,int)
     def _on_value_changed_on_row(self,row_index,hp_value):

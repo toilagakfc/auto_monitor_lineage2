@@ -5,7 +5,7 @@ from ui.main_window import MainWindow
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Telegram PyQt5 Listener")
+    app.setApplicationName("Auto L2 Listener")
     window = MainWindow()
     window.main_window.show()
     sys.exit(app.exec_())

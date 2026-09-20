@@ -9,8 +9,9 @@ class CheckCallBack(BaseTelegramCommand):
 
     name = "checkcallback"
 
-    def __init__(self, log_callback=None):
+    def __init__(self, log_callback=None,row_callback=None):
         self._log_callback = log_callback
+        self.row_callback = row_callback
 
     async def handle(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
                 
@@ -23,13 +24,20 @@ class CheckCallBack(BaseTelegramCommand):
         lua_chon = query.data
         self._log("Received callback: %s" %lua_chon)
         
+            
         # Logic xử lý tương ứng với từng nút
-        if lua_chon == "opt_a":
-            await query.edit_message_text(text="✅ Bạn đã chọn Option A!")
-        elif lua_chon == "opt_b":
-            await query.edit_message_text(text="✅ Bạn đã chọn Option B!")
-        elif lua_chon == "cancel":
+        if lua_chon == "cancel":
             await query.edit_message_text(text="❌ Đã hủy yêu cầu.")
+        else:
+            for index,row in enumerate(self.row_callback()):
+                if int(lua_chon) == index:
+                    name = row.name.text()
+                    hp = row.txt_hp.text()
+                    pid = row.txt_pid.text()
+            text = (f"Thông tin:\n"
+                   f"Nhân vật: {name} \n"
+                   f"HP: {hp}")
+            await query.edit_message_text(text=text)
 
     def _log(self, message):
         if self._log_callback:

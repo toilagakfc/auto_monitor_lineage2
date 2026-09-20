@@ -10,7 +10,7 @@ class TelegramManager(QObject):
     status_changed = pyqtSignal(str)
     log_message = pyqtSignal(str)
 
-    def __init__(self):
+    def __init__(self, row_callback=None):
         super().__init__()
 
         self._token = None
@@ -27,7 +27,8 @@ class TelegramManager(QObject):
         )
         self._command_manager = CommandManager( 
             executor=self._executor, 
-            log_callback=self._emit_log
+            log_callback=self._emit_log,
+            row_callback=row_callback
         )
         self._command_manager.initialize()
         

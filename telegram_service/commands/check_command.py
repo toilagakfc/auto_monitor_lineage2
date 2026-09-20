@@ -5,15 +5,13 @@ from telegram_service.commands.base_command import (
     BaseTelegramCommand
 )
 
-from services.check_service import CheckService
-
-
 class CheckCommand(BaseTelegramCommand):
 
     name = "check"
 
-    def __init__(self, log_callback=None):
+    def __init__(self, log_callback=None, row_callback=None):
         self._log_callback = log_callback
+        self._row_callback = row_callback
 
     async def handle(self, update: Update, context: ContextTypes.DEFAULT_TYPE ):
         if not update.effective_message:
@@ -23,18 +21,15 @@ class CheckCommand(BaseTelegramCommand):
             "Received command: /check"
         )
         
+
         keyboard = [
-            [
-                # text: Chữ hiện trên nút, callback_data: Giá trị ngầm gửi về cho Bot khi được bấm
-                InlineKeyboardButton("Option A", callback_data="opt_a"),
-                InlineKeyboardButton("Option B", callback_data="opt_b"),
-                InlineKeyboardButton("Option C", callback_data="opt_c"),
-                InlineKeyboardButton("Option D", callback_data="opt_d")
-            ],
-            [
-                InlineKeyboardButton("Hủy bỏ ❌", callback_data="cancel")
-            ]
-        ]
+            [InlineKeyboardButton(row.name.text(), callback_data=f"{index}")]
+            for index, row in enumerate(self._row_callback()) 
+        ] if self._row_callback() else []
+        
+        keyboard.append([
+            InlineKeyboardButton("Hủy bỏ ❌", callback_data="cancel")
+        ])
         
          # Bọc các nút vào trong bộ giao diện Markup
         reply_markup = InlineKeyboardMarkup(keyboard)
