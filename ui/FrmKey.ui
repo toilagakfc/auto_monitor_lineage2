@@ -72,13 +72,6 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
-       <widget class="QLabel" name="label">
-        <property name="text">
-         <string>Bot Token:</string>
-        </property>
-       </widget>
-      </item>
       <item row="0" column="1">
        <widget class="QLineEdit" name="bottoken_input">
         <property name="inputMask">
@@ -89,6 +82,13 @@
         </property>
         <property name="placeholderText">
          <string>Enter Telegram Bot Token</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="0">
+       <widget class="QLabel" name="label">
+        <property name="text">
+         <string>Bot Token:</string>
         </property>
        </widget>
       </item>

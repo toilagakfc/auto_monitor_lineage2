@@ -1,23 +1,42 @@
-MAXROWS = 5
-MODULE = "NWindow.DLL"
-BASE_OFFSET = 0x01386B80
+class StaticValues:
+    # ----------- Main Value -----------
+    App_Version = "1"
+    FileIni = 'config.ini'
+    Game_Title = "Auto L2 Listener Tool"
+    W = 720
+    H = 500
+    MAXROWS = 5
+    KEY_DIALOG = "ui/FrmKey.ui"
+    MAIN_WINDOW = "ui/FrmMain.ui"
+    MINI2SYSTRAY = 1
+    # ----------- Main Value -----------
+    MODULE = "NWindow.DLL"
+    BASE_OFFSET = 0x01386B80
 
-HP_OFFSETS = [
-    0x20,
-    0x630,
-    0x1F8,
-    0,
-    0xC,
-    0x90,
-    0x220
-]
+    HP_OFFSETS = [
+        0x20,
+        0x630,
+        0x1F8,
+        0,
+        0xC,
+        0x90,
+        0x220
+    ]
 
-MAXHP_OFFSETS = [
-    0x20,
-    0x630,
-    0x1F8,
-    0,
-    0xC,
-    0x90,
-    0x228
-]
+    MAXHP_OFFSETS = [
+        0x20,
+        0x630,
+        0x1F8,
+        0,
+        0xC,
+        0x90,
+        0x228
+    ]
+    # ----------- TELEGRAM Value -----------
+    token = ""
+    chat_id = ""
+
+    
+    
+    
+    

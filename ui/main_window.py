@@ -3,31 +3,35 @@ import sys
 import threading
 from PyQt5 import uic
 from PyQt5.QtCore import pyqtSlot,QTimer
-from PyQt5.QtWidgets import (QMainWindow, QHBoxLayout,QLabel, QPushButton,QApplication,QDialog)
+from PyQt5.QtWidgets import (QMainWindow, QLabel, QPushButton,QApplication,QDialog)
 from telegram_service.telegram_manager import TelegramManager
 from models.bot_model import botModel
 from .row_widget import GameRowWidget
-from config.static_value import *
+from config.static_value import StaticValues
 import win32gui
 import win32process
 import mouse
 import keyboard
+import configparser
+from utils.function import Functions
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.telegram_manager = TelegramManager(
             row_callback=self.get_active_rows
         )
-        self.botModel = botModel(MODULE,BASE_OFFSET,HP_OFFSETS)
-        self.key_dialog = uic.loadUi("ui/FrmKey.ui")
-        self.main_window = uic.loadUi("ui/FrmMain.ui")
+        self.botModel = botModel(StaticValues.MODULE, StaticValues.BASE_OFFSET, StaticValues.HP_OFFSETS)
+        self.key_dialog = uic.loadUi(StaticValues.KEY_DIALOG)
+        self.main_window = uic.loadUi(StaticValues.MAIN_WINDOW)
         self.row_threads = {}
         self.stop_events ={}
         self.rows = {}
         self.token = None
         self.chat_id = None
-        self.MAXROWS = MAXROWS+1
         self.listen_timer = QTimer()
+        Functions.CreateFileIni()
+        self.InitFromKeyIni()
         self._build_ui()
         self.setup_rows()
         self._connect_signals()
@@ -39,8 +43,8 @@ class MainWindow(QMainWindow):
         return rows
 
     def _build_ui(self):
-        self.main_window.setWindowTitle("Auto L2 Listener Tool")
-        self.main_window.resize(720, 500)
+        self.main_window.setWindowTitle(StaticValues.Game_Title)
+        self.main_window.resize(StaticValues.W, StaticValues.H)
         
         # -------------Status Bar-------------------
         self.status_label = QLabel("Trạng thái Bot: ")
@@ -50,15 +54,55 @@ class MainWindow(QMainWindow):
         self.btn_telegram_connect.setCheckable(True)
         self.main_window.statusbar.addPermanentWidget(self.btn_telegram_connect)
         
+        self.key_dialog.bottoken_input.setText(self.token)
+        self.key_dialog.chatid_input.setText(self.chat_id)
+        
+    def InitFromKeyIni(self):
+        config = configparser.ConfigParser()
+        config.read(StaticValues.FileIni)
+        StaticValues.token = Functions.ReadNWriteIni("TELEGRAM", "token",StaticValues.token)
+        StaticValues.chat_id = Functions.ReadNWriteIni("TELEGRAM", "chatid",StaticValues.chat_id)
+        StaticValues.W = int(Functions.ReadNWriteIni("Main", "W",StaticValues.W))
+        StaticValues.H = int(Functions.ReadNWriteIni("Main", "H",StaticValues.H))
+        StaticValues.MAXROWS = int(Functions.ReadNWriteIni("Main", "MAXROWS",StaticValues.MAXROWS))
+        self.token = Functions.ReadNWriteIni("TELEGRAM", "token",StaticValues.token)
+        self.chat_id = Functions.ReadNWriteIni("TELEGRAM", "chatid",StaticValues.chat_id)
+
+        
     def setup_rows(self):
         container_layout = self.main_window.layout.layout()
-        for i in range(1,self.MAXROWS):
+        for i in range(StaticValues.MAXROWS):
             row_item = GameRowWidget(row_index=i)
             self.rows[i] = row_item
             container_layout.addWidget(row_item)   
             row_item.btn_read_hp.clicked.connect(lambda checked, r=i: self.on_row_button_clicked(r,checked))
             row_item.btn_get_pid.clicked.connect(lambda checked,r=i: self.start_listening(r))
 
+    def _connect_signals(self):
+
+        self.main_window.actionToken.triggered.connect(self.open_dialog)
+        self.main_window.actionSave_All_Profile.triggered.connect(self.save_profile)
+        self.btn_telegram_connect.clicked.connect(self.on_btn_telegram_click)
+        self.botModel.hp_value.connect(self._on_value_changed_on_row)
+        self.botModel.message.connect(self._on_receive_msg)
+        self.botModel.row_monitor_started.connect(self.on_row_monitor_started)
+        self.botModel.row_monitor_stopped.connect(self.on_row_monitor_stopped)
+        self.telegram_manager.status_changed.connect(self._on_status_changed)
+        self.telegram_manager.log_message.connect(self._on_log)
+        
+    def save_profile(self):
+        config = configparser.ConfigParser()
+        config.read(StaticValues.FileIni)
+
+        if not config.has_section("TELEGRAM"):
+            config.add_section("TELEGRAM")
+
+        config.set("TELEGRAM", "token", self.token)
+        config.set("TELEGRAM", "chatid", self.chat_id)
+        
+        with open(StaticValues.FileIni, "w") as f:
+            config.write(f)
+            
     def start_listening(self,row_index):
         try:
             self.listen_timer.timeout.disconnect()
@@ -106,17 +150,6 @@ class MainWindow(QMainWindow):
             row.btn_read_hp.setEnabled(False)
             row.btn_read_hp.setText("Stopping...")
             self.stop_row_monitoring(row_index)
-        
-    def _connect_signals(self):
-
-        self.btn_telegram_connect.clicked.connect(self.on_btn_telegram_click)
-        self.main_window.actionToken.triggered.connect(self.open_dialog)
-        self.botModel.hp_value.connect(self._on_value_changed_on_row)
-        self.botModel.message.connect(self._on_receive_msg)
-        self.botModel.row_monitor_started.connect(self.on_row_monitor_started)
-        self.botModel.row_monitor_stopped.connect(self.on_row_monitor_stopped)
-        self.telegram_manager.status_changed.connect(self._on_status_changed)
-        self.telegram_manager.log_message.connect(self._on_log)
 
     def open_dialog(self):
         result = self.key_dialog.exec()
@@ -219,10 +252,7 @@ class MainWindow(QMainWindow):
         if self.chat_id is None:
             self._log("Không tìm thấy ChatID để gửi")
         self.telegram_manager.send_message(msg)
-        # ==========================================
-    # CÁC HÀM XỬ LÝ CHO TỪNG HÀNG (ROW LOGIC)
-    # ==========================================
-    
+
     def start_row_monitoring(self, row_index, pid, name):
         """Kích hoạt vòng lặp quét HP của một hàng cụ thể"""
         # Nếu hàng này đang chạy rồi thì bỏ qua

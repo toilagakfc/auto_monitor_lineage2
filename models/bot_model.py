@@ -74,7 +74,7 @@ class botModel(QObject):
                             notified = True
                     else:
                         if notified:
-                            self.message.emit("status",f"[{name}] Nhân vật đã hồi sinh. HP hiện tại: {value}.")
+                            self.message.emit("Log",f"[{name}] Nhân vật đã hồi sinh. HP hiện tại: {value}.")
                         notified = False
 
                 except Exception as e:
