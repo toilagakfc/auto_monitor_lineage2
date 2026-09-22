@@ -1,6 +1,6 @@
 import sys
 from PyQt5 import uic
-from PyQt5.QtWidgets import QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLineEdit, QPushButton, QCheckBox, QLabel
+from PyQt5.QtWidgets import  QWidget, QHBoxLayout,  QLineEdit, QPushButton, QCheckBox, QLabel
 
 # 1. Định nghĩa cụm Component hàng ngang cho mỗi dòng cấu hình
 class GameRowWidget(QWidget):
@@ -11,8 +11,7 @@ class GameRowWidget(QWidget):
 
     def init_ui(self):
         bottom_layout = QHBoxLayout()
-
-        self.chk_active = QCheckBox(self)
+        
         # 1. Thanh inputtext (Độ dài hiển thị khoảng 20 ký tự)
         self.name = QLineEdit(self)
         self.name.setMaxLength(20)
@@ -22,9 +21,14 @@ class GameRowWidget(QWidget):
         # 2. Linetextbox hiển thị PID (Độ dài hiển thị khoảng 20 ký tự)
         self.txt_pid = QLineEdit(self)
         self.txt_pid.setReadOnly(True)
-        self.txt_pid.setFixedWidth(140)
+        self.txt_pid.setFixedWidth(50)
         
-        # 3. Linetextbox hiển thị số máu (HP)
+        # 3. Linetextbox hiển thị PID (Độ dài hiển thị khoảng 20 ký tự)
+        self.txt_hwnd = QLineEdit(self)
+        self.txt_hwnd.setReadOnly(True)
+        self.txt_hwnd.setFixedWidth(50)
+        
+        # 4. Linetextbox hiển thị số máu (HP)
         self.txt_hp = QLineEdit(self)
         self.txt_hp.setReadOnly(True)
         self.txt_hp.setFixedWidth(80)
@@ -41,10 +45,11 @@ class GameRowWidget(QWidget):
         self.btn_resurrection = QPushButton("Resurrection", self)
 
         # Gom tất cả vào Layout hàng ngang kèm Label gợi nhớ
-        bottom_layout.addWidget(self.chk_active)
+        bottom_layout.addWidget(QLabel("Name: "))
         bottom_layout.addWidget(self.name)
         bottom_layout.addWidget(QLabel("PID:"))
         bottom_layout.addWidget(self.txt_pid)
+        bottom_layout.addWidget(self.txt_hwnd)
         bottom_layout.addWidget(QLabel("HP:"))
         bottom_layout.addWidget(self.txt_hp)
         bottom_layout.addWidget(self.btn_get_pid)
@@ -57,8 +62,9 @@ class GameRowWidget(QWidget):
         """Đóng gói dữ liệu của hàng này để gửi đi"""
         return {
             "index": self.row_index,
-            "is_active": self.chk_active.isChecked(),
+            "is_active": self.btn_read_hp.isChecked(),
             "name": self.name.text(),
             "pid": self.txt_pid.text(),
-            "hp": self.txt_hp.text()
+            "hp": self.txt_hp.text(),
+            'hwnd': self.txt_hwnd.text()
         }

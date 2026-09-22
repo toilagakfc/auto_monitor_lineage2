@@ -6,10 +6,10 @@ class StaticValues:
     W = 720
     H = 500
     MAXROWS = 5
-    KEY_DIALOG = "ui/FrmKey.ui"
-    MAIN_WINDOW = "ui/FrmMain.ui"
+    KEY_DIALOG = "ui/widgets/FrmKey.ui"
+    MAIN_WINDOW = "ui/widgets/FrmMain.ui"
     MINI2SYSTRAY = 1
-    # ----------- Main Value -----------
+    # ----------- App Value -----------
     MODULE = "NWindow.DLL"
     BASE_OFFSET = 0x01386B80
 
@@ -32,6 +32,8 @@ class StaticValues:
         0x90,
         0x228
     ]
+    
+    delayStep_ms = 50
     # ----------- TELEGRAM Value -----------
     token = ""
     chat_id = ""
