@@ -8,6 +8,7 @@ from telegram_service.telegram_manager import TelegramManager
 from models.bot_model import botModel
 from .row_widget import GameRowWidget
 from config.static_value import StaticValues
+from services.auto_resurrection import AutoResurrectionController
 # import win32gui
 # import win32process
 # import mouse
@@ -21,9 +22,21 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         # SERVICES / MODELS
-        self.telegram_manager = TelegramManager(row_callback=self.get_active_rows)
-        self.botModel = botModel(StaticValues.MODULE, StaticValues.BASE_OFFSET, StaticValues.HP_OFFSETS)
         self.config_manager = ConfigManager()
+        Functions.CreateFileIni()
+        self._load_config()
+        self.auto_resurrection = AutoResurrectionController(
+            width=StaticValues.RES_WIDTH,
+            height=StaticValues.RES_HEIGHT
+        )
+        self.telegram_manager = TelegramManager(
+            row_callback=self.get_active_rows,
+            res_width=StaticValues.RES_WIDTH,
+            res_height=StaticValues.RES_HEIGHT,
+            auto_res_callback=self.auto_resurrection.start,
+            stop_res_callback=self.auto_resurrection.stop
+        )
+        self.botModel = botModel(StaticValues.MODULE, StaticValues.BASE_OFFSET, StaticValues.HP_OFFSETS)
         # LOAD UI
         self.key_dialog = uic.loadUi(StaticValues.KEY_DIALOG)
         self.main_window = uic.loadUi(StaticValues.MAIN_WINDOW)
@@ -34,8 +47,6 @@ class MainWindow(QMainWindow):
         self.listen_timer = QTimer()
         self._listening_row_index = None
         self.rows = {}
-        Functions.CreateFileIni()
-        self._load_config()
         self._build_ui()
         self.setup_rows()
         self._connect_signals()
@@ -69,6 +80,8 @@ class MainWindow(QMainWindow):
         StaticValues.W = settings["W"]
         StaticValues.H = settings["H"]
         StaticValues.MAXROWS = settings["MAXROWS"]
+        StaticValues.RES_WIDTH = settings["RES_WIDTH"]
+        StaticValues.RES_HEIGHT = settings["RES_HEIGHT"]
         self.token = settings["token"]
         self.chat_id = settings["chat_id"]
 
@@ -95,6 +108,17 @@ class MainWindow(QMainWindow):
         self.botModel.row_monitor_stopped.connect(self.on_row_monitor_stopped)
         self.telegram_manager.status_changed.connect(self._on_status_changed)
         self.telegram_manager.log_message.connect(self._on_log)
+        self.auto_resurrection.log_message.connect(self._on_log)
+        self.auto_resurrection.active_changed.connect(
+            self._on_auto_resurrection_changed
+        )
+        self.main_window.btn_autores.clicked.connect(
+            self.start_auto_resurrection
+        )
+        self.main_window.btn_stopres.clicked.connect(
+            self.stop_auto_resurrection
+        )
+        self._on_auto_resurrection_changed(False)
         
     def save_profile(self):
         self.config_manager.save_telegram( self.token, self.chat_id )
@@ -192,6 +216,17 @@ class MainWindow(QMainWindow):
     def on_row_monitor_started(self, row_index):
 
         row = self.rows[row_index]
+        try:
+            self.auto_resurrection.register_target(
+                row_index,
+                row.name.text(),
+                int(row.txt_pid.text()),
+                int(row.txt_hwnd.text())
+            )
+        except ValueError as exc:
+            self._log(
+                f"Cannot enable auto resurrection for row {row_index}: {exc}"
+            )
 
         row.name.setEnabled(False)
         row.btn_read_hp.setChecked(True)
@@ -202,6 +237,7 @@ class MainWindow(QMainWindow):
     def on_row_monitor_stopped(self, row_index):
 
         row = self.rows[row_index]
+        self.auto_resurrection.unregister_target(row_index)
 
         row.name.setEnabled(True)
         row.btn_read_hp.setChecked(False)
@@ -216,6 +252,7 @@ class MainWindow(QMainWindow):
         
     @pyqtSlot(int,int)
     def _on_value_changed_on_row(self,row_index,hp_value):
+        self.auto_resurrection.update_hp(row_index, hp_value)
         if row_index in self.rows:
             target_row = self.rows[row_index]
             target_row.txt_hp.setText(str(hp_value))
@@ -244,6 +281,19 @@ class MainWindow(QMainWindow):
     def _on_log(self, message):
         self._log(message)
 
+    def start_auto_resurrection(self):
+        if not self.auto_resurrection.start():
+            self._log("No monitored processes available for auto resurrection.")
+
+    def stop_auto_resurrection(self):
+        if not self.auto_resurrection.stop():
+            self._log("Auto resurrection is not running.")
+
+    @pyqtSlot(bool)
+    def _on_auto_resurrection_changed(self, active):
+        self.main_window.btn_autores.setEnabled(not active)
+        self.main_window.btn_stopres.setEnabled(active)
+
     def _set_status(self, status):
         self.status_label.setText(f"Trạng thái: {status}")
         
@@ -252,6 +302,7 @@ class MainWindow(QMainWindow):
         self.main_window.log_output.append(f"[{timestamp}] {message}")
 
     def closeEvent(self, event):
+        self.auto_resurrection.close()
         self.telegram_manager.disconnect()
         self.telegram_manager.wait_for_shutdown(timeout=2000)
         event.accept()

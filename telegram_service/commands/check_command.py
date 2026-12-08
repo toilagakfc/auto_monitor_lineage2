@@ -4,17 +4,26 @@ from telegram.ext import ContextTypes
 from telegram_service.commands.base_command import (
     BaseTelegramCommand
 )
+from telegram_service.access_control import is_authorized_chat
 
 class CheckCommand(BaseTelegramCommand):
 
     name = "check"
 
-    def __init__(self, log_callback=None, row_callback=None):
+    def __init__(self, log_callback=None, row_callback=None, chat_id_callback=None):
         self._log_callback = log_callback
         self._row_callback = row_callback
+        self._chat_id_callback = chat_id_callback
 
     async def handle(self, update: Update, context: ContextTypes.DEFAULT_TYPE ):
         if not update.effective_message:
+            return
+
+        if not is_authorized_chat(
+            update,
+            self._chat_id_callback() if self._chat_id_callback else None
+        ):
+            await update.effective_message.reply_text("Bạn không có quyền sử dụng lệnh này.")
             return
 
         self._log(

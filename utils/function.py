@@ -39,6 +39,8 @@ class Functions:
                 "MAXROWS": 5,
                 "W": 720,
                 "H": 500,
+                "RES_WIDTH": StaticValues.RES_WIDTH,
+                "RES_HEIGHT": StaticValues.RES_HEIGHT,
                 "MINI2SYSTRAY": 1,
             }
             config["TELEGRAM"]={
